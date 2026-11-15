@@ -99,4 +99,4 @@ Qualquer celular ou PC na mesma rede pode abrir `http://<ip-do-esp32>/status`:
 ```
 
 `percentual_estimado_local` usa a capacidade e a tara do `config.h` (só para diagnóstico);
-o valor **oficial** é o da API, que considera a tara registrada na última troca de botijão
+o valor **oficial** é o da API, que considera a tara registrada na última troca de botijão.
