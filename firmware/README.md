@@ -2,7 +2,7 @@
 
 Firmware que substitui o `scripts/simulador_esp32.js` pelo hardware de verdade:
 o ESP32 lê o peso do botijão na célula de carga (via HX711) e envia **pelo Wi-Fi**
-para a API, que calcula a porcentagem e entrega para o app (PWA/desktop e Android).
+para a API, que calcula a porcentagem e entrega para o app (PWA/desktop e Android)
 
 ```
  Botijão ─► célula de carga ─► HX711 ─► ESP32 ──Wi-Fi──► POST /api/leituras ─► MySQL
