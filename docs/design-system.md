@@ -8,7 +8,7 @@
 | Fundo da tela (`bg`) | `#E8ECEE` |
 | Superfície dos cartões (`card`) | `#FFFFFF` (borda `#DDE2E6`) |
 | Cartão principal do medidor / botões primários (`dark`) | `#1B1F27` |
-| Destaque / marca (`orange`) | `#FF5A1F` (fundo suave `#FFE7DD`) |
+| Destaque / marca (`accent` / `blue`) | `#29A8F0` (fundo suave `#E0F2FE`) |
 | Status CHEIO (`> 40%`) | `#2E9E44` (verde) |
 | Status BAIXO / Alerta Amarelo (`20%–40%` / `> 1,5×`) | `#F59E0B` (amarelo/âmbar) |
 | Status CRÍTICO / Alerta Vermelho (`≤ 20%` / `> 2,0×`) | `#E5384A` (vermelho) |
