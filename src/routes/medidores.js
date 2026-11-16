@@ -61,11 +61,34 @@ router.get('/:id/previsao', async (req, res) => {
 
   const previsao = await db.um(
     `SELECT medidor_id, nome_apelido, peso_total_kg, gas_restante_kg, percentual_restante,
-            status_nivel, media_consumo_dia, dias_estimados_restantes, data_estimada_troca
+            status_nivel, media_consumo_dia, media_dia_util, media_fim_semana, taxa_ponderada_dia,
+            dias_estimados_restantes, data_estimada_troca
        FROM vw_previsao_troca WHERE medidor_id = ?`,
     [medidor.id]
   );
-  res.json(previsao || { medidor_id: medidor.id, nome_apelido: medidor.nome_apelido });
+  res.json(
+    previsao
+      ? { ...previsao, metodo_previsao: 'ponderada_dia_util_fim_semana' }
+      : { medidor_id: medidor.id, nome_apelido: medidor.nome_apelido }
+  );
+});
+
+// GET /api/medidores/:id/nivel-historico -> evolucao do nivel (%) ao longo dos dias
+router.get('/:id/nivel-historico', async (req, res) => {
+  const medidor = await doLocal(req.params.id, req.usuario.local_id);
+  if (!medidor) return res.status(404).json({ erro: 'Medidor nao encontrado neste local.' });
+
+  const linhas = await db.query(
+    `SELECT DATE(l.data_hora) AS data,
+            ROUND(AVG(l.peso_total_kg), 2) AS peso_medio_kg,
+            ROUND(LEAST(GREATEST((AVG(l.peso_total_kg) - ?) / ? * 100, 0), 100), 1) AS percentual_medio
+       FROM tb_leituras l
+      WHERE l.medidor_id = ?
+      GROUP BY DATE(l.data_hora)
+      ORDER BY data`,
+    [medidor.peso_vazio_botijao_kg, medidor.capacidade_botijao_kg, medidor.id]
+  );
+  res.json(linhas);
 });
 
 // GET /api/medidores/:id/consumo?de=&ate=  -> tb_consumo_diario (Historico)

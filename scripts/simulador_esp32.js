@@ -46,7 +46,7 @@ async function descobrirToken(identificador) {
   );
   if (!m) throw new Error(`medidor ${identificador} nao esta no banco`);
   return {
-    token: m.token_dispositivo || '',
+    token: `demo-token-${String(identificador).toLowerCase()}`,
     capacidade: Number(m.capacidade_botijao_kg),
     tara: Number(m.peso_vazio_botijao_kg),
   };

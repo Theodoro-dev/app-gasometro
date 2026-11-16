@@ -32,6 +32,9 @@ else
   echo "   patch ja estava aplicado."
 fi
 
+echo "== 3.5/5 Criando o banco OLAP (gas_dw) e procedure de ETL =="
+$SUDO mysql < "$RAIZ/db/olap_dw.sql"
+
 echo "== 4/5 Criando o usuario da API ($DB_USER) =="
 $SUDO mysql <<SQL
 CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
@@ -40,6 +43,8 @@ ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
 ALTER USER '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas.* TO '$DB_USER'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas.* TO '$DB_USER'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas_dw.* TO '$DB_USER'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas_dw.* TO '$DB_USER'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 

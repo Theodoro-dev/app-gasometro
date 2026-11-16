@@ -1,7 +1,7 @@
 # Gerar o app Gasômetro (Android/iOS)
 
 ## 1. Pré-requisito: API com HTTPS fixo
-O app usa `EXPO_PUBLIC_API_URL`. O fallback em App.tsx (manus.computer) é temporário e vai parar de funcionar.
+O app exige a variável de ambiente `EXPO_PUBLIC_API_URL` apontando para o seu servidor da API.
 Hospede a API (Render, Railway, Fly.io, VPS...) com HTTPS e MySQL gerenciado e defina:
     npx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://SUA-API.com --environment preview --visibility plaintext
     (repita com --environment production)
@@ -26,5 +26,5 @@ Ao terminar, abra o link do build no celular e instale o APK.
 (1ª publicação exige subir o .aab manualmente no Play Console; conta Google Play: US$ 25 única.)
 
 ## Antes de publicar
-- Remova as credenciais demo pré-preenchidas na tela de login (App.tsx, Login).
-- Troque JWT_SECRET e desligue DEMO_MODE no servidor.
+- As credenciais de demonstração já foram removidas da tela de login (`App.tsx`) e `DEMO_MODE` já vem desligado por padrão no servidor.
+- Defina um `JWT_SECRET` forte no `.env` de produção.

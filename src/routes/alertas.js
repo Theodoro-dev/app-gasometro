@@ -12,7 +12,8 @@ router.get('/', async (req, res) => {
   const limite = Math.min(parseInt(req.query.limite || '30', 10) || 30, 200);
   const de = (req.query.de || '').slice(0, 10) || null;
   const ate = (req.query.ate || '').slice(0, 10) || null;
-  const tipo = ['AMARELO', 'VERMELHO'].includes(req.query.tipo) ? req.query.tipo : null;
+  const tiposValidos = ['AMARELO', 'VERMELHO', 'NIVEL_BAIXO', 'NIVEL_CRITICO', 'OFFLINE'];
+  const tipo = tiposValidos.includes(req.query.tipo) ? req.query.tipo : null;
 
   const linhas = await db.query(
     `SELECT a.id, a.medidor_id, a.tipo, a.data_referencia, a.data_hora,
@@ -40,8 +41,8 @@ router.get('/', async (req, res) => {
 router.get('/resumo', async (req, res) => {
   const r = await db.um(
     `SELECT
-        SUM(a.tipo = 'VERMELHO') AS vermelhos_30d,
-        SUM(a.tipo = 'AMARELO')  AS amarelos_30d,
+        SUM(a.tipo IN ('VERMELHO', 'NIVEL_CRITICO')) AS vermelhos_30d,
+        SUM(a.tipo IN ('AMARELO', 'NIVEL_BAIXO'))    AS amarelos_30d,
         (SELECT COUNT(*) FROM tb_notificacoes_enviadas ne
            JOIN tb_alertas al ON al.id = ne.alerta_id
            JOIN tb_medidores mm ON mm.id = al.medidor_id

@@ -5,9 +5,11 @@
   "description": "Gasometro - medicao de gas (botijao) com previsao de troca e aviso por WhatsApp",
   "type": "commonjs",
   "main": "src/server.js",
+  "license": "MIT",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "test": "node --test tests/regras.test.js",
     "db:criar": "bash scripts/setup_db.sh",
     "db:testar": "bash scripts/testar_db.sh",
     "seed": "node scripts/seed.js",

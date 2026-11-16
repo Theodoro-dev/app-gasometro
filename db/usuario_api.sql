@@ -5,4 +5,5 @@
 -- ---------------------------------------------------------------------
 CREATE USER IF NOT EXISTS 'gasometro'@'%' IDENTIFIED BY 'gasometro';
 GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas.* TO 'gasometro'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE, SHOW VIEW ON gas_dw.* TO 'gasometro'@'%';
 FLUSH PRIVILEGES;

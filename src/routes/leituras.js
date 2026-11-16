@@ -5,14 +5,13 @@ const crypto = require('crypto');
 const db = require('../db');
 const auth = require('../auth');
 const config = require('../config');
+const regras = require('../regras');
 
 const router = express.Router();
 
 // ---------------------------------------------------------------------
 // POST /api/leituras  - o ESP32 manda o peso lido pela celula de carga.
-// Autenticacao do dispositivo: cabecalho X-Device-Token.
-// O guia e explicito: o banco nao valida peso absurdo (um CHECK nao cruza
-// tabelas), entao a validacao de faixa fica aqui, no recebimento (Fase 3).
+// Autenticacao do dispositivo: cabecalho X-Device-Token (comparado via SHA-256).
 // ---------------------------------------------------------------------
 router.post('/leituras', async (req, res) => {
   const corpo = req.body || {};
@@ -41,12 +40,9 @@ router.post('/leituras', async (req, res) => {
   if (!medidor) return res.status(404).json({ erro: `Medidor "${identificador}" nao cadastrado.` });
   if (medidor.status === 'INATIVO') return res.status(409).json({ erro: 'Medidor INATIVO: leitura ignorada.' });
 
-  // Token: obrigatorio quando o medidor tem um token configurado.
-  if (medidor.token_dispositivo) {
-    const esperado = Buffer.from(medidor.token_dispositivo);
-    const enviado = Buffer.from(token);
-    const ok = esperado.length === enviado.length && crypto.timingSafeEqual(esperado, enviado);
-    if (!ok) return res.status(401).json({ erro: 'Token do dispositivo invalido.' });
+  // Token obrigatorio (hash SHA-256 no banco). Medidor sem token tambem recusa leitura sem autenticacao.
+  if (!regras.verificarTokenDispositivo(token, medidor.token_dispositivo)) {
+    return res.status(401).json({ erro: 'Token do dispositivo invalido ou ausente.' });
   }
 
   const tara = medidor.tara_troca !== null && medidor.tara_troca !== undefined
@@ -74,6 +70,22 @@ router.post('/leituras', async (req, res) => {
          FROM vw_nivel_atual WHERE medidor_id = ?`,
       [medidor.id]
     );
+
+    // Gera alerta por nivel (NIVEL_CRITICO <= 20% ou NIVEL_BAIXO <= 40%) sem sobrescrever alerta VERMELHO do dia
+    if (nivel && (nivel.status_nivel === 'CRITICO' || nivel.status_nivel === 'BAIXO')) {
+      const tipoAlertaNivel = nivel.status_nivel === 'CRITICO' ? 'NIVEL_CRITICO' : 'NIVEL_BAIXO';
+      await db.query(
+        `INSERT INTO tb_alertas (medidor_id, tipo, data_referencia, data_hora)
+         VALUES (?, ?, CURDATE(), NOW())
+         ON DUPLICATE KEY UPDATE
+           tipo = CASE
+             WHEN tipo IN ('VERMELHO', 'NIVEL_CRITICO') THEN tipo
+             ELSE VALUES(tipo)
+           END`,
+        [medidor.id, tipoAlertaNivel]
+      ).catch(() => {});
+    }
+
     return res.status(201).json({ ok: true, leitura_id: r.insertId || null, nivel });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') {
@@ -81,6 +93,83 @@ router.post('/leituras', async (req, res) => {
     }
     throw e;
   }
+});
+
+// ---------------------------------------------------------------------
+// POST /api/calibracoes
+// Compativel tanto com o firmware/README (identificador_esp32 + X-Device-Token
+// + fator_calibracao / offset_zero / peso_referencia_kg) quanto com o app
+// autenticado (Authorization: Bearer + medidor_id + peso_referencia_kg).
+// ---------------------------------------------------------------------
+router.post('/calibracoes', async (req, res) => {
+  const corpo = req.body || {};
+  const deviceToken = String(req.headers['x-device-token'] || corpo.token || '').trim();
+  const identificador = String(corpo.identificador_esp32 || '').trim();
+
+  const fator = corpo.fator_calibracao !== undefined && corpo.fator_calibracao !== null
+    ? Number(corpo.fator_calibracao)
+    : null;
+  const offset = corpo.offset_zero !== undefined && corpo.offset_zero !== null
+    ? Math.trunc(Number(corpo.offset_zero))
+    : null;
+  const pesoRef = corpo.peso_referencia_kg !== undefined && corpo.peso_referencia_kg !== null
+    ? Number(corpo.peso_referencia_kg)
+    : null;
+
+  if (fator !== null && (!Number.isFinite(fator) || fator === 0)) {
+    return res.status(422).json({ erro: 'fator_calibracao deve ser um numero diferente de zero.' });
+  }
+  if (pesoRef !== null && (!Number.isFinite(pesoRef) || pesoRef < 0)) {
+    return res.status(400).json({ erro: 'peso_referencia_kg deve ser >= 0.' });
+  }
+
+  // Modo 1: autenticacao pelo token do dispositivo (padrao do README do firmware)
+  if (identificador && deviceToken) {
+    const medidor = await db.um(
+      `SELECT id, identificador_esp32, token_dispositivo FROM tb_medidores WHERE identificador_esp32 = ?`,
+      [identificador]
+    );
+    if (!medidor) return res.status(404).json({ erro: `Medidor "${identificador}" nao cadastrado.` });
+    if (!regras.verificarTokenDispositivo(deviceToken, medidor.token_dispositivo)) {
+      return res.status(401).json({ erro: 'Token do dispositivo invalido.' });
+    }
+    if (fator === null && pesoRef === null) {
+      return res.status(400).json({ erro: 'Informe fator_calibracao ou peso_referencia_kg.' });
+    }
+    const r = await db.query(
+      `INSERT INTO tb_calibracoes (medidor_id, fator_calibracao, offset_zero, peso_referencia_kg)
+       VALUES (?, ?, ?, ?)`,
+      [medidor.id, fator, offset, pesoRef !== null ? pesoRef : 0]
+    );
+    return res.status(201).json({
+      ok: true,
+      id: r.insertId,
+      identificador_esp32: medidor.identificador_esp32,
+      fator_calibracao: fator,
+      offset_zero: offset,
+      peso_referencia_kg: pesoRef,
+    });
+  }
+
+  // Modo 2: autenticacao pelo JWT do usuario logado no app
+  return auth.exigirLogin(req, res, async () => {
+    const medidorId = Number(corpo.medidor_id);
+    if (!Number.isFinite(medidorId) || (pesoRef === null && fator === null)) {
+      return res.status(400).json({ erro: 'Informe medidor_id e peso_referencia_kg (>= 0).' });
+    }
+    const medidor = await db.um(
+      `SELECT id FROM tb_medidores WHERE id = ? AND local_id = ?`,
+      [medidorId, req.usuario.local_id]
+    );
+    if (!medidor) return res.status(404).json({ erro: 'Medidor nao encontrado neste local.' });
+
+    const r = await db.query(
+      `INSERT INTO tb_calibracoes (medidor_id, fator_calibracao, offset_zero, peso_referencia_kg)
+       VALUES (?, ?, ?, ?)`,
+      [medidor.id, fator, offset, pesoRef !== null ? pesoRef : 0]
+    );
+    return res.status(201).json({ ok: true, id: r.insertId });
+  });
 });
 
 // ---------------------------------------------------------------------
@@ -99,7 +188,7 @@ router.get('/dispositivos', async (req, res) => {
   res.json(linhas);
 });
 
-// POST /api/dispositivos/:id/token -> gera (ou troca) o token do ESP32
+// POST /api/dispositivos/:id/token -> gera (ou troca) o token do ESP32 (salva hash SHA-256)
 router.post('/dispositivos/:id/token', async (req, res) => {
   const medidor = await db.um(
     `SELECT id FROM tb_medidores WHERE id = ? AND local_id = ?`,
@@ -108,27 +197,9 @@ router.post('/dispositivos/:id/token', async (req, res) => {
   if (!medidor) return res.status(404).json({ erro: 'Medidor nao encontrado neste local.' });
 
   const token = crypto.randomBytes(16).toString('hex');
-  await db.query(`UPDATE tb_medidores SET token_dispositivo = ? WHERE id = ?`, [token, medidor.id]);
+  const tokenHash = regras.hashTokenDispositivo(token);
+  await db.query(`UPDATE tb_medidores SET token_dispositivo = ? WHERE id = ?`, [tokenHash, medidor.id]);
   res.json({ ok: true, medidor_id: medidor.id, token });
-});
-
-// POST /api/calibracoes  { medidor_id, peso_referencia_kg }
-router.post('/calibracoes', async (req, res) => {
-  const medidorId = Number(req.body && req.body.medidor_id);
-  const peso = Number(req.body && req.body.peso_referencia_kg);
-  if (!Number.isFinite(medidorId) || !Number.isFinite(peso) || peso < 0) {
-    return res.status(400).json({ erro: 'Informe medidor_id e peso_referencia_kg (>= 0).' });
-  }
-  const medidor = await db.um(
-    `SELECT id FROM tb_medidores WHERE id = ? AND local_id = ?`, [medidorId, req.usuario.local_id]
-  );
-  if (!medidor) return res.status(404).json({ erro: 'Medidor nao encontrado neste local.' });
-
-  await db.query(
-    `INSERT INTO tb_calibracoes (medidor_id, peso_referencia_kg) VALUES (?, ?)`,
-    [medidor.id, peso]
-  );
-  res.status(201).json({ ok: true });
 });
 
 module.exports = router;

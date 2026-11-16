@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const db = require('../src/db');
 const config = require('../src/config');
 const auth = require('../src/auth');
+const regras = require('../src/regras');
 
 const LOCAL = { nome: 'Casa do Bruno', tipo: 'RESIDENCIAL' };
 
@@ -56,18 +57,21 @@ async function principal() {
     console.log(`   usuario ja existia: ${USUARIO.email}`);
   }
 
-  // 3) Medidores + token de dispositivo
+  // 3) Medidores + token de dispositivo (guardado como hash SHA-256 no banco)
+  const tokensGerados = {};
   for (const m of MEDIDORES) {
     const existente = await db.um(
       `SELECT id, token_dispositivo FROM tb_medidores WHERE identificador_esp32 = ?`, [m.identificador]
     );
-    const token = crypto.randomBytes(16).toString('hex');
+    const token = `demo-token-${m.identificador.toLowerCase()}`;
+    const tokenHash = regras.hashTokenDispositivo(token);
+    tokensGerados[m.identificador] = token;
     if (existente) {
       await db.query(
         `UPDATE tb_medidores SET nome_apelido = ?, capacidade_botijao_kg = ?, peso_vazio_botijao_kg = ?,
                                  token_dispositivo = COALESCE(token_dispositivo, ?)
           WHERE id = ?`,
-        [m.apelido, m.capacidade, m.tara, token, existente.id]
+        [m.apelido, m.capacidade, m.tara, tokenHash, existente.id]
       );
       console.log(`   medidor ok: ${m.identificador} (${m.apelido})`);
     } else {
@@ -76,7 +80,7 @@ async function principal() {
             (local_id, identificador_esp32, capacidade_botijao_kg, peso_vazio_botijao_kg,
              nome_apelido, token_dispositivo, intervalo_envio_seg)
          VALUES (?, ?, ?, ?, ?, ?, 300)`,
-        [local.id, m.identificador, m.capacidade, m.tara, m.apelido, token]
+        [local.id, m.identificador, m.capacidade, m.tara, m.apelido, tokenHash]
       );
       console.log(`   medidor criado: ${m.identificador} (${m.apelido})`);
     }
@@ -102,9 +106,10 @@ async function principal() {
     `SELECT identificador_esp32, nome_apelido, token_dispositivo FROM tb_medidores WHERE local_id = ?`,
     [local.id]
   );
-  console.log('\n== Tokens para gravar no firmware do ESP32 ==');
+  console.log('\n== Tokens para gravar no firmware do ESP32 (no banco fica apenas o hash SHA-256) ==');
   for (const m of medidores) {
-    console.log(`   ${m.identificador_esp32.padEnd(10)} token: ${m.token_dispositivo}`);
+    const t = tokensGerados[m.identificador_esp32] || '(gere novo token em Ajustes > Dispositivos)';
+    console.log(`   ${m.identificador_esp32.padEnd(10)} token: ${t}  (hash SHA-256: ${String(m.token_dispositivo).slice(0, 16)}...)`);
   }
   console.log(`\nLogin no app: ${USUARIO.email} / ${USUARIO.senha}`);
   console.log(`Canal de aviso configurado: ${config.whatsapp.provedor}`);

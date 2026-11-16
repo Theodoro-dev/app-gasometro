@@ -1,6 +1,8 @@
 // =====================================================================
 // config.h - tudo o que muda de uma instalacao para outra fica aqui.
-// Copie os valores da tela Ajustes do app (identificador e token).
+// Copie os valores do app:
+//   - Desktop: Configuracoes > Integracao com o firmware (ou "+ Conectar botijao")
+//   - Mobile/PWA: Ajustes > Dispositivos (POST /api/dispositivos/:id/token)
 // =====================================================================
 #pragma once
 
@@ -9,16 +11,15 @@
 #define WIFI_SENHA       "SENHA_DA_SUA_REDE"
 
 // ---------- API do Gasometro ----------
-// IP do computador onde roda `npm start` (mesma rede do ESP32) ou a URL publica.
+// IP do computador onde roda o servidor do Gasometro, na mesma rede do ESP32, ou URL HTTPS.
 // Ex.: "http://192.168.0.10:3000"  ou  "https://meu-servidor.com"
 #define API_URL          "http://192.168.0.10:3000"
 
 // Igual ao campo identificador_esp32 do medidor cadastrado (tb_medidores).
 #define ID_MEDIDOR       "ESP32-01"
 
-// Token gerado em Ajustes > Dispositivos (POST /api/dispositivos/:id/token).
-// Deixe "" se o medidor ainda nao tiver token configurado.
-#define TOKEN_DISPOSITIVO ""
+// Token gerado no app (o banco armazena apenas o hash SHA-256 e exige X-Device-Token).
+#define TOKEN_DISPOSITIVO "PREENCHA_COM_O_TOKEN_DO_MEDIDOR"
 
 // ---------- Envio ----------
 // Mesmo valor padrao de tb_medidores.intervalo_envio_seg (300 s = 5 min).
@@ -29,7 +30,7 @@
 #define PINO_HX711_DOUT  16
 #define PINO_HX711_SCK   4
 
-// Fator de calibracao inicial. O valor real e gravado na memoria
+// Fator de calibracao inicial. O valor real e gravado na memoria NVS
 // pelo comando "c" no Monitor Serial (veja o README do firmware).
 #define FATOR_CALIBRACAO_PADRAO  -21500.0f
 

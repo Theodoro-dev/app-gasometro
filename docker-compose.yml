@@ -19,7 +19,8 @@ services:
       - dados-mysql:/var/lib/mysql
       - ./db/schema_v2.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/patch_v3_whatsapp.sql:/docker-entrypoint-initdb.d/02-patch.sql:ro
-      - ./db/usuario_api.sql:/docker-entrypoint-initdb.d/03-usuario.sql:ro
+      - ./db/olap_dw.sql:/docker-entrypoint-initdb.d/03-olap-dw.sql:ro
+      - ./db/usuario_api.sql:/docker-entrypoint-initdb.d/04-usuario.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
       interval: 5s
@@ -49,7 +50,7 @@ services:
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
-      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_MODE: ${DEMO_MODE:-false}
       # Cria o local, o usuario demo e os medidores antes de subir a API
       ESPERA_BANCO: "1"
     command: ["sh", "-c", "npm run seed || true; node src/server.js"]

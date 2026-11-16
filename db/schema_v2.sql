@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS tb_calibracoes (
 
 -- Nivel atual: ultima leitura de cada medidor. Usa a tara do ultimo botijao
 -- trocado (se informada); senao, a tara cadastrada no medidor.
--- status_nivel: limites 50% e 15% sao SUGESTAO (o mockup nao define numeros).
+-- status_nivel: limites unificados (CHEIO > 40%, BAIXO 20-40%, CRITICO <= 20%).
 CREATE OR REPLACE VIEW vw_nivel_atual AS
 SELECT
     b.medidor_id,
@@ -191,8 +191,8 @@ SELECT
     b.gas_restante_kg,
     b.percentual_restante,
     CASE
-        WHEN b.percentual_restante >= 50 THEN 'CHEIO'
-        WHEN b.percentual_restante >= 15 THEN 'BAIXO'
+        WHEN b.percentual_restante > 40 THEN 'CHEIO'
+        WHEN b.percentual_restante > 20 THEN 'BAIXO'
         ELSE 'CRITICO'
     END AS status_nivel
 FROM (
@@ -238,17 +238,28 @@ FROM (
     ) tr ON tr.medidor_id = m.id
 ) b;
 
--- Media de consumo dos ultimos 7 dias completos (hoje nao entra).
+-- Media de consumo dos ultimos 7 dias completos (hoje nao entra),
+-- incluindo separacao entre dias uteis e fins de semana para previsao refinada.
 CREATE OR REPLACE VIEW vw_media_consumo AS
 SELECT
     medidor_id,
-    ROUND(AVG(consumo_kg), 2) AS media_consumo_dia
+    ROUND(AVG(consumo_kg), 2) AS media_consumo_dia,
+    ROUND(AVG(CASE WHEN dia_util THEN consumo_kg END), 2) AS media_dia_util,
+    ROUND(AVG(CASE WHEN NOT dia_util THEN consumo_kg END), 2) AS media_fim_semana,
+    ROUND(
+        COALESCE(
+            AVG(CASE WHEN dia_util THEN consumo_kg END) * (5.0 / 7.0)
+          + AVG(CASE WHEN NOT dia_util THEN consumo_kg END) * (2.0 / 7.0),
+            AVG(consumo_kg)
+        ), 2
+    ) AS taxa_ponderada_dia
 FROM tb_consumo_diario
 WHERE data >= CURDATE() - INTERVAL 7 DAY
   AND data < CURDATE()
   AND consumo_kg IS NOT NULL
 GROUP BY medidor_id;
 
+-- Previsao refinada pelo historico (ponderando perfil de dias uteis e fins de semana).
 CREATE OR REPLACE VIEW vw_previsao_troca AS
 SELECT
     n.medidor_id,
@@ -259,14 +270,17 @@ SELECT
     n.percentual_restante,
     n.status_nivel,
     m.media_consumo_dia,
+    m.media_dia_util,
+    m.media_fim_semana,
+    m.taxa_ponderada_dia,
     CASE
-        WHEN m.media_consumo_dia > 0
-        THEN ROUND(n.gas_restante_kg / m.media_consumo_dia, 0)
+        WHEN COALESCE(m.taxa_ponderada_dia, m.media_consumo_dia) > 0
+        THEN ROUND(n.gas_restante_kg / COALESCE(m.taxa_ponderada_dia, m.media_consumo_dia), 0)
     END AS dias_estimados_restantes,
     CASE
-        WHEN m.media_consumo_dia > 0
+        WHEN COALESCE(m.taxa_ponderada_dia, m.media_consumo_dia) > 0
         THEN DATE_ADD(CURDATE(),
-                      INTERVAL ROUND(n.gas_restante_kg / m.media_consumo_dia, 0) DAY)
+                      INTERVAL ROUND(n.gas_restante_kg / COALESCE(m.taxa_ponderada_dia, m.media_consumo_dia), 0) DAY)
     END AS data_estimada_troca
 FROM vw_nivel_atual n
 LEFT JOIN vw_media_consumo m ON m.medidor_id = n.medidor_id;

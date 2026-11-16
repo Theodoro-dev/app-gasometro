@@ -13,28 +13,47 @@ const fmtData = (d) => {
   return data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
-const EMOJI_TIPO = { VERMELHO: '🔴', AMARELO: '🟡' };
+const EMOJI_TIPO = {
+  VERMELHO: '🔴',
+  AMARELO: '🟡',
+  NIVEL_CRITICO: '🔴',
+  NIVEL_BAIXO: '🟡',
+  OFFLINE: '⚪',
+};
 
-// Mensagem de alerta de consumo anormal (AMARELO = 1,5x a media, VERMELHO = 2x).
+// Mensagem de alerta de consumo anormal (AMARELO > 1,5x, VERMELHO > 2x) ou de nivel (NIVEL_BAIXO <= 40%, NIVEL_CRITICO <= 20%).
 function textoAlerta(alerta) {
   const tipo = alerta.tipo;
+  const ehNivel = tipo === 'NIVEL_CRITICO' || tipo === 'NIVEL_BAIXO';
   const linhas = [
     `${EMOJI_TIPO[tipo] || ''} *${config.whatsapp.remetente} - ALERTA ${tipo}*`.trim(),
     '',
     `Medidor: ${alerta.nome_apelido || `#${alerta.medidor_id}`}`,
-    `Consumo em ${fmtData(alerta.data_referencia)}: *${fmtPeso(alerta.consumo_kg)}*`,
   ];
-  if (alerta.media_consumo_dia) {
-    const vezes = (alerta.consumo_kg / alerta.media_consumo_dia).toFixed(1);
-    linhas.push(`Media de 7 dias: ${fmtPeso(alerta.media_consumo_dia)} (${vezes}x)`);
-  }
-  if (alerta.gas_restante_kg !== null && alerta.gas_restante_kg !== undefined) {
-    linhas.push(`Nivel atual: ${alerta.percentual_restante}% (${fmtPeso(alerta.gas_restante_kg)})`);
+  if (ehNivel) {
+    linhas.push(`Data: ${fmtData(alerta.data_referencia)}`);
+    if (alerta.percentual_restante !== null && alerta.percentual_restante !== undefined) {
+      linhas.push(`Nivel atual: *${alerta.percentual_restante}%* (${fmtPeso(alerta.gas_restante_kg)})`);
+    }
+    linhas.push(
+      tipo === 'NIVEL_CRITICO'
+        ? 'Situacao: Nivel critico (<= 20%). Programe a troca imediata do botijao.'
+        : 'Situacao: Nivel em atencao/baixo (20% a 40%). Planeje a proxima compra.'
+    );
+  } else {
+    linhas.push(`Consumo em ${fmtData(alerta.data_referencia)}: *${fmtPeso(alerta.consumo_kg)}*`);
+    if (alerta.media_consumo_dia) {
+      const vezes = (alerta.consumo_kg / alerta.media_consumo_dia).toFixed(1);
+      linhas.push(`Media de 7 dias: ${fmtPeso(alerta.media_consumo_dia)} (${vezes}x)`);
+    }
+    if (alerta.gas_restante_kg !== null && alerta.gas_restante_kg !== undefined) {
+      linhas.push(`Nivel atual: ${alerta.percentual_restante}% (${fmtPeso(alerta.gas_restante_kg)})`);
+    }
   }
   if (alerta.data_estimada_troca) {
     linhas.push(`Troca prevista: ${fmtData(alerta.data_estimada_troca)}`);
   }
-  linhas.push('', 'Confira o consumo na aba Historico do app.');
+  linhas.push('', 'Confira os detalhes na aba Historico do app.');
   return linhas.join('\n');
 }
 

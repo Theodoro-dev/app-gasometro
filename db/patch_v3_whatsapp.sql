@@ -55,13 +55,24 @@ CREATE TABLE IF NOT EXISTS tb_whatsapp_fila (
 );
 
 -- 4. Token do dispositivo (ESP32) -------------------------------------
--- Opcional: se preenchido, o endpoint POST /api/leituras exige o
--- cabecalho X-Device-Token com este valor.
+-- Guarda o hash SHA-256 do token (64 hex chars). O endpoint POST /api/leituras
+-- exige o cabecalho X-Device-Token cujo SHA-256 coincida com este valor.
 ALTER TABLE tb_medidores
     ADD COLUMN token_dispositivo VARCHAR(64) NULL AFTER nome_apelido,
     ADD COLUMN intervalo_envio_seg INT NOT NULL DEFAULT 300 AFTER token_dispositivo;
 
--- 5. Indices de apoio -------------------------------------------------
+-- 5. Alertas por nivel + consumo anormal e calibracao do firmware -----
+ALTER TABLE tb_alertas DROP CHECK chk_tipo_alerta;
+ALTER TABLE tb_alertas
+    ADD CONSTRAINT chk_tipo_alerta
+        CHECK (tipo IN ('VERMELHO', 'AMARELO', 'NIVEL_BAIXO', 'NIVEL_CRITICO', 'OFFLINE'));
+
+ALTER TABLE tb_calibracoes
+    MODIFY COLUMN peso_referencia_kg DECIMAL(6,2) NULL,
+    ADD COLUMN fator_calibracao DOUBLE NULL AFTER data_hora,
+    ADD COLUMN offset_zero BIGINT NULL AFTER fator_calibracao;
+
+-- 6. Indices de apoio -------------------------------------------------
 CREATE INDEX idx_alertas_data       ON tb_alertas (data_referencia, tipo);
 CREATE INDEX idx_notif_status       ON tb_notificacoes_enviadas (status, data_hora_envio);
 -- Nao criamos indice em tb_leituras(medidor_id, data_hora): o UNIQUE

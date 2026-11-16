@@ -14,7 +14,8 @@ const config = {
   ambiente: obrigatorio('NODE_ENV', 'development'),
 
   // Modo demonstracao: habilita /api/demo/* e o simulador de leituras.
-  demo: String(obrigatorio('DEMO_MODE', 'true')).toLowerCase() === 'true',
+  // Desligado por padrao por seguranca (habilite explicitamente com DEMO_MODE=true).
+  demo: String(obrigatorio('DEMO_MODE', 'false')).toLowerCase() === 'true',
 
   jwt: {
     segredo: obrigatorio('JWT_SECRET', crypto.randomBytes(32).toString('hex')),
@@ -35,10 +36,10 @@ const config = {
   // Estao todas aqui, num lugar so, para virar decisao explicita.
   // ---------------------------------------------------------------------
   regras: {
-    // Limites de status do botijao usados pela vw_nivel_atual (banco).
-    // Aqui ficam apenas para exibir na tela; a fonte da verdade e a view.
-    limiteCheioPct: parseInt(obrigatorio('LIMITE_CHEIO_PCT', '50'), 10),
-    limiteBaixoPct: parseInt(obrigatorio('LIMITE_BAIXO_PCT', '15'), 10),
+    // Limites de status do botijao usados pela vw_nivel_atual (banco):
+    // CHEIO > 40%, BAIXO 20% a 40%, CRITICO <= 20% (unificados no projeto).
+    limiteCheioPct: parseInt(obrigatorio('LIMITE_CHEIO_PCT', '40'), 10),
+    limiteBaixoPct: parseInt(obrigatorio('LIMITE_BAIXO_PCT', '20'), 10),
 
     // Sem leitura por X horas => medidor OFFLINE (evento horario do banco).
     horasOffline: parseInt(obrigatorio('HORAS_OFFLINE', '2'), 10),

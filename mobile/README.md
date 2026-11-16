@@ -12,7 +12,7 @@ npx expo start
 
 Escaneie o QR Code no **Expo Go** no Android ou iPhone.
 
-A API usa `EXPO_PUBLIC_API_URL` no build, com a URL pública temporária como fallback em `App.tsx`. Para desenvolvimento local com o celular, use o IP da máquina na rede local, por exemplo:
+A API exige a variável `EXPO_PUBLIC_API_URL` no build ou na execução. Para desenvolvimento local com o celular, use o IP da máquina na rede local, por exemplo:
 
 ```ts
 EXPO_PUBLIC_API_URL=http://192.168.0.20:3000 npx expo start
@@ -54,4 +54,4 @@ O arquivo `eas.json` já contém os perfis `development`, `preview` (APK Android
 
 ## Backend
 
-O app usa os mesmos endpoints já implementados em `../src`. Para deixar de usar o servidor temporário, altere `API_BASE_URL` para a URL HTTPS permanente da API e gere um novo build.
+O app consome os endpoints implementados em `../src`. Configure `EXPO_PUBLIC_API_URL` com a URL HTTPS permanente da API ao gerar o build de produção.
